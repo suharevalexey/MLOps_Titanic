@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: smoke
+      image: {{ include "titanic.image" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      env:
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "titanic.secret" . }}
+              key: API_KEY
+      resources:
+        requests: {cpu: 25m, memory: 32Mi}
+        limits: {cpu: 250m, memory: 96Mi}
+      command: ["python", "-c"]
+      args:
+        - |
+          import json, os, urllib.request as http
+          base = "http://{{ .Release.Name }}"
+          with http.urlopen(base + "/health", timeout=10) as r:
+              health = json.load(r)
+          assert health["status"] == "ok"
+          data = dict(Name="Demo, Mr. A", Sex="male", Pclass=3, SibSp=0, Parch=0)
+          headers = {"Content-Type":"application/json","X-API-Key":os.environ["API_KEY"]}
+          req = http.Request(base + "/predict", data=json.dumps(data).encode(), headers=headers)
+          with http.urlopen(req, timeout=10) as r:
+              result = json.load(r)
+          assert result["version"] == health["version"]
+          assert result["Survived"] in (0, 1) and 0 <= result["probability"] <= 1
+          print("Verified release", result["version"])

@@ -1,0 +1,21 @@
+services:
+  airflow:
+    image: apache/airflow:2.11.0
+    depends_on:
+      api:
+        condition: service_healthy
+    command: standalone
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "True"
+      API_URL: http://api:8000
+      API_KEY: ${API_KEY:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./data/raw:/input:ro
+      - results:/results:ro
+      - airflow-home:/opt/airflow
+volumes:
+  airflow-home: {}
