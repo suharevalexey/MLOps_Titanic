@@ -1,0 +1,28 @@
+stages:
+  train:
+    cmd: python -m titanic.train
+    deps:
+      - data/raw
+      - src/titanic/data.py
+      - src/titanic/features.py
+      - src/titanic/train.py
+      - uv.lock
+    params:
+      - split
+      - training
+    outs:
+      - artifacts/training
+    metrics:
+      - artifacts/metrics.json:
+          cache: false
+  profile:
+    cmd: python -m titanic.experiment --profile
+    deps:
+      - artifacts/training
+      - data/raw
+      - src/titanic/data.py
+      - src/titanic/features.py
+      - src/titanic/train.py
+      - src/titanic/experiment.py
+    outs:
+      - artifacts/profile

@@ -1,0 +1,83 @@
+schema: '2.0'
+stages:
+  train:
+    cmd: python -m titanic.train
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 87bb5025b342dce499fe38b06aba7132.dir
+      size: 88512
+      nfiles: 2
+    - path: src/titanic/data.py
+      hash: md5
+      md5: a69d2f30ab9665b63434063ffec3eedb
+      size: 3855
+    - path: src/titanic/features.py
+      hash: md5
+      md5: 5c558b4ceeece34c1a113ea8a2417679
+      size: 2244
+    - path: src/titanic/train.py
+      hash: md5
+      md5: 21abdd692ed752a535a1e89829ea5821
+      size: 5307
+    - path: uv.lock
+      hash: md5
+      md5: 4fae71e3337322ee18d06bb131448269
+      size: 317105
+    params:
+      params.yaml:
+        split:
+          seed: 42
+          holdout: 0.2
+          folds: 5
+        training:
+          epochs: 80
+          hidden: 16
+          lr: 0.02
+          weight_decay: 0.002
+          device: cpu
+    outs:
+    - path: artifacts/metrics.json
+      hash: md5
+      md5: 9cf86ff22fc0ddc2a50c0cdf8cedc572
+      size: 213
+    - path: artifacts/training
+      hash: md5
+      md5: 3977fc1f4eb26aa6e0fba38b0d89f190.dir
+      size: 7230
+      nfiles: 4
+  profile:
+    cmd: python -m titanic.experiment --profile
+    deps:
+    - path: artifacts/training
+      hash: md5
+      md5: 3977fc1f4eb26aa6e0fba38b0d89f190.dir
+      size: 7230
+      nfiles: 4
+    - path: data/raw
+      hash: md5
+      md5: 87bb5025b342dce499fe38b06aba7132.dir
+      size: 88512
+      nfiles: 2
+    - path: src/titanic/data.py
+      hash: md5
+      md5: a69d2f30ab9665b63434063ffec3eedb
+      size: 3855
+    - path: src/titanic/experiment.py
+      hash: md5
+      md5: ebc58293573b4fe05a842f94396fd82a
+      size: 2557
+    - path: src/titanic/features.py
+      hash: md5
+      md5: 5c558b4ceeece34c1a113ea8a2417679
+      size: 2244
+    - path: src/titanic/train.py
+      hash: md5
+      md5: 21abdd692ed752a535a1e89829ea5821
+      size: 5307
+    outs:
+    - path: artifacts/profile
+      hash: md5
+      md5: 8099d06628e5ce093714180617433cc6.dir
+      size: 180370
+      nfiles: 2
