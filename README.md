@@ -18,3 +18,14 @@ uv run --with jupyterlab --with ipykernel jupyter lab notebooks/Titanic_MLOps.ip
 Пропустите команду с `--download`, если положили свои `train.csv` и `test.csv` из Kaggle в `data/raw/`. Автоматическая загрузка использует публичные копии [train](https://github.com/justmarkham/DAT8/blob/master/data/titanic.csv) и [test](https://github.com/agconti/kaggle-titanic/blob/master/data/test.csv). Нужен доступ в интернет. Проверяются заголовки, типы значений, уникальность идентификаторов и отсутствие пересечений. CSV не входят в Git. Исходные данные из Kaggle используйте с соблюдением правил соревнования.
 
 В Jupyter выберите Python 3.13 из окружения проекта и выполните ячейки по порядку. Для проверки без Jupyter используйте команды следующих разделов по мере их добавления.
+
+## 02 · Признаки и тесты
+
+`Encoder.fit` сохраняет медианы и моду только по обучающей части. `transform` выдаёт 15 чисел в фиксированном порядке. Возраст масштабируется и дополняется индикатором пропуска. Размер семьи, одиночная поездка, обращение и порт рассчитываются одинаково в блокноте и сервисе.
+
+```powershell
+uv run pytest -q tests/test_features.py
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check src tests
+```
