@@ -1,0 +1,10 @@
+split:
+  seed: 42
+  holdout: 0.2
+  folds: 5
+training:
+  epochs: 80
+  hidden: 16
+  lr: 0.02
+  weight_decay: 0.002
+  device: cpu
