@@ -64,3 +64,28 @@ uv run mlflow ui --backend-store-uri sqlite:///tracking/mlflow.db --host 127.0.0
 Для другого опыта запустите в отдельной ветке `uv run dvc exp run -S training.hidden=32 train`, затем `uv run dvc exp show`. Сравнивайте качество по CV. Профиль CPU доступен в `artifacts/profile/trace.json`. Сравнивайте замеры на одной машине.
 
 Для контрольного эксперимента выполните `uv run python -m titanic.sweep`. В MLflow появятся три запуска для 8, 16 и 32 скрытых нейронов. Средние accuracy по пяти одинаковым фолдам составили 82,87%, 82,45% и 82,44% соответственно. Разность меньше половины процентного пункта. Эту дополнительную проверку проводили отдельно от основного опыта с заранее заданной шириной 16. Таблица сохранится в `artifacts/capacity.csv`.
+
+## 05 · Релиз и сервис
+
+```powershell
+uv run dvc repro
+uv run python -m titanic.export --register
+uv run python scripts/check_release.py
+uv run uvicorn titanic.api:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+После экспорта в `artifacts/release` лежат ONNX и метаданные. Псевдоним `candidate` обновляется только командой регистрации или ячейкой блокнота. Классы ONNX и PyTorch проверяются на всех 418 строках. Итоговый `submission.csv` разрешено отправить на Kaggle вручную после проверки. Запрос из второго окна PowerShell можно проверить в [Swagger UI](http://127.0.0.1:8000/docs) или командами ниже.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+$body = @{Pclass=3; Name="Demo, Mr. A"; Sex="male"; Age=34.5; SibSp=0; Parch=0; Fare=7.8292; Embarked="Q"} | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/predict -Method Post -ContentType application/json -Body $body
+```
+
+При заданной переменной `API_KEY` передайте заголовок `X-API-Key`. Для контейнерного запуска сначала остановите локальный Uvicorn и проверьте, что входные CSV лежат в `data/raw/`.
+
+```powershell
+docker compose up --build
+```
+
+Обучение запишет ONNX, метаданные и CSV в общий том. API стартует после завершения обучения. Образ сервиса работает без PyTorch. Вариант с GPU запускается через `docker compose -f compose.yaml -f compose.gpu.yaml up --build` при наличии подходящих драйверов, NVIDIA Container Toolkit и сборки Torch с CUDA.

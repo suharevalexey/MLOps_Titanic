@@ -1,0 +1,5 @@
+services:
+  train:
+    gpus: all
+    environment:
+      TRAIN_DEVICE: cuda

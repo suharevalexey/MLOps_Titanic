@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+**/__pycache__
+.dvc
+data
+tracking
+mlruns
+tests
+notebooks
+artifacts/*
+!artifacts/release/
+submission.csv
+.pytest_cache
+.hypothesis
+.ruff_cache
