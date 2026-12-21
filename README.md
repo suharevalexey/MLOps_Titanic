@@ -89,3 +89,79 @@ docker compose up --build
 ```
 
 Обучение запишет ONNX, метаданные и CSV в общий том. API стартует после завершения обучения. Образ сервиса работает без PyTorch. Вариант с GPU запускается через `docker compose -f compose.yaml -f compose.gpu.yaml up --build` при наличии подходящих драйверов, NVIDIA Container Toolkit и сборки Torch с CUDA.
+
+## 06 · Доставка и проверка сервиса
+
+### GitHub Actions
+
+| Событие | Что происходит | Какие свидетельства остаются |
+|---|---|---|
+| Push в `step/**`, `develop`, PR | Python 3.13, Linux и Windows, Ruff, ty, pytest, Helm, Compose, проверка Dockerfile и импорт DAG | Два файла coverage.xml в артефактах Actions. Порог для пакета titanic — 75% |
+| Push в `main` | Дополнительно обучение, сверка всех прогнозов, сборка образа и установка в отдельный kind | Артефакт ONNX, журнал Helm, проверки HPA и сохранности модели |
+| Push тега вида `v1.2.3` | После тех же проверок передаётся проверенный образ в GitHub Container Registry | Два тега образа, по версии и по SHA коммита |
+
+В [workflow](.github/workflows/ci.yml) право записи пакетов выделено только заданию публикации. Обычный push в main не публикует образ. Для релиза проекту нужен доступ на запись пакетов в GHCR. Перед выпуском проверьте допустимость публикации модели. Кластер kind существует только во время запуска Actions. Внешняя рабочая среда не меняется.
+
+### Проверка без Docker
+
+```powershell
+uv run ruff check .
+uv run ruff format --check .
+uv run ty check src tests airflow scripts
+uv run pytest -q --cov=titanic --cov-report=term-missing --cov-report=xml --cov-fail-under=75
+helm lint helm/titanic --strict
+uv run python scripts/check_release.py
+```
+
+Для всех тестов нужен Helm 3. Без Helm четыре проверки чарта будут пропущены. Последняя команда ожидает результаты экспорта. Она проверяет колонки, порядок ID, бинарность прогнозов, расхождение логитов и ответы API по всем 418 строкам. Отдельно проверяется, что доля верных ответов на отложенных данных не ниже простого правила. Проверяйте этот критерий после выбора модели по CV.
+
+### Kubernetes и Helm
+
+Чарт [helm/titanic](helm/titanic) создаёт Deployment, Service, ConfigMap, Secret, PVC, HPA и тестовый Pod. Конфигурация по умолчанию рассчитана на одноузловой kind с динамическим созданием томов.
+
+| Объект | Поведение |
+|---|---|
+| HPA | От 2 до 5 реплик при целевой загрузке CPU 70% от запроса 100m. Пока HPA включён, Deployment не фиксирует число реплик |
+| ConfigMap | Задаёт каталог модели для контейнера API |
+| Secret | На первой установке генерируется ключ. При обновлении используется существующее значение через lookup. Можно передать имя своего Secret в existingSecret |
+| PVC | Том 1 GiB в режиме ReadWriteOnce. Контейнер инициализации один раз устанавливает пару ONNX и metadata.json для каждого имени и тега образа. API монтирует том только для чтения |
+| ResourceQuota | Включается параметром quota=true для отдельного пространства имён |
+| Пробы и тест | Readiness и liveness обращаются к /health. Helm test проверяет запрос к /predict с ключом из Secret |
+
+Сначала выполните экспорт. Сборке нужен каталог `artifacts/release/`. Используйте новый неизменяемый тег для каждой версии образа. При запуске из PowerShell выполните из корня проекта следующие команды в тестовом окружении.
+
+```powershell
+docker build -f Dockerfile.serve --build-arg RELEASE_DIR=artifacts/release -t titanic-api:v1 .
+kind create cluster --name titanic
+kind load docker-image titanic-api:v1 --name titanic
+python scripts/verify_kind.py titanic v1 --scale-test
+kubectl --context kind-titanic -n titanic get deployment,service,hpa,pvc,resourcequota
+```
+
+Скрипт проверяет имя кластера через kind, устанавливает Metrics Server, выполняет Helm upgrade с ожиданием готовности, запускает Helm test, проверяет активность HPA и перезапускает реплики. Затем он сравнивает имя тома и время записи модели, повторяет запросы. Опция `--scale-test` на 60 секунд запускает локальный пакетный инференс внутри одного Pod и ожидает роста числа реплик относительно минимума. Для наблюдения откройте второй терминал и выполните `kubectl --context kind-titanic -n titanic get hpa -w`.
+
+Скрипт предназначен для одноразового учебного кластера. В этом кластере Metrics Server запускается с послаблением проверки сертификата локального kubelet. Для постоянной среды используйте штатный Metrics Server с доверенными сертификатами. Для многоузловой конфигурации выберите поддерживаемое хранилище с ReadWriteMany или отключите PVC через `--set persistence.enabled=false`. При `--set existingClaim=NAME` в корне готового тома уже должны быть оба файла. Внешние ресурсы чарт не создаёт и не перезаписывает.
+
+Для ручной проверки используйте `helm test titanic --kube-context kind-titanic -n titanic --logs`. История и возврат к предыдущей версии после обновления доступны через `helm history titanic --kube-context kind-titanic -n titanic` и `helm rollback titanic 0 --kube-context kind-titanic -n titanic --wait`. Не публикуйте вывод рендеринга Secret.
+
+### Два процесса Airflow
+
+```powershell
+docker compose -f compose.yaml -f compose.airflow.yaml up --build
+```
+
+В [Airflow](http://127.0.0.1:8080) откройте журналы standalone для входа. Оба DAG изначально приостановлены. Их можно запустить вручную или включить расписание. Оба допускают две повторные попытки с интервалом две минуты.
+
+- `titanic_input_audit` считывает заголовок и число строк, через XCom передаёт агрегаты, проверяет 418 уникальных идентификаторов, пишет доли пропусков возраста и тарифа.
+- `titanic_parity` сверяет десять прогнозов запущенного API с пакетным CSV из общего тома. Это проверка согласованности. Для измерения точности нужны метки.
+
+## Ответственность команды
+
+| Участник | Что объясняет при защите | ДЗ |
+|---|---|---|
+| 1 | Источник, схема CSV, окружение uv, Git, разделение выборок | 1–3 |
+| 2 | Признаки, защита от утечки, pytest, Hypothesis и параметризация | 3–4 |
+| 3 | PyTorch, CV, F1, ошибки и финальное обучение | 4–6 |
+| 4 | DVC, три запуска MLflow и профиль CPU | 3, 5–7 |
+| 5 | ONNX, Model Registry, API, проверка 418 строк и контейнеры | 7–10 |
+| 6 | CI/CD, HPA, Secret, PVC, Helm, Airflow и критерии релиза | 11–15 |

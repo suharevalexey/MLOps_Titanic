@@ -1,0 +1,113 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+  MODEL_DIR: {{ include "titanic.dir" . | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}
+      annotations:
+        release-path: {{ include "titanic.dir" . | quote }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if and .Values.persistence.enabled (not .Values.existingClaim) }}
+      initContainers:
+        - name: install-model
+          image: {{ include "titanic.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "titanic.seed"]
+          args: ["/models", "/volume/{{ include "titanic.image" . | sha256sum | trunc 20 }}"]
+          volumeMounts:
+            - name: release
+              mountPath: /volume
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 96Mi}
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ include "titanic.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: {{ .Release.Name }}-config
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "titanic.secret" . }}
+                  key: API_KEY
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            initialDelaySeconds: 30
+          {{- if or .Values.existingClaim .Values.persistence.enabled }}
+          volumeMounts:
+            - name: release
+              mountPath: /models
+              readOnly: true
+          {{- end }}
+      {{- if or .Values.existingClaim .Values.persistence.enabled }}
+      volumes:
+        - name: release
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-models" .Release.Name) .Values.existingClaim }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  type: ClusterIP
+  selector:
+    app: {{ .Release.Name }}
+  ports:
+    - port: 80
+      targetPort: 8000
+{{- if .Values.quota }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ .Release.Name }}-quota
+spec:
+  hard:
+    pods: "10"
+    limits.cpu: "9"
+    limits.memory: 5Gi
+{{- end }}

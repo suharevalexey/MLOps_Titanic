@@ -1,0 +1,21 @@
+replicas: 2
+image:
+  repository: titanic-api
+  tag: v1
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPU: 70
+# An existing Kubernetes Secret must have the API_KEY key.
+existingSecret: ""
+# An existing volume must already contain model.onnx and metadata.json at its root.
+existingClaim: ""
+persistence:
+  enabled: true
+  size: 1Gi
+  accessMode: ReadWriteOnce
+  storageClass: ""
+quota: false
