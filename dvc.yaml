@@ -26,3 +26,15 @@ stages:
       - src/titanic/experiment.py
     outs:
       - artifacts/profile
+  export:
+    cmd: python -m titanic.export
+    deps:
+      - artifacts/training
+      - data/raw
+      - src/titanic/data.py
+      - src/titanic/features.py
+      - src/titanic/train.py
+      - src/titanic/export.py
+    outs:
+      - artifacts/release
+      - submission.csv

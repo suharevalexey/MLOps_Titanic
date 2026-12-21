@@ -1,0 +1,27 @@
+name: titanic
+services:
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    environment:
+      TRAIN_DEVICE: ${TRAIN_DEVICE:-cpu}
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - results:/app/artifacts
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.serve
+    depends_on:
+      train:
+        condition: service_completed_successfully
+    environment:
+      MODEL_DIR: /app/artifacts/release
+      API_KEY: ${API_KEY:-}
+    volumes:
+      - results:/app/artifacts:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+volumes:
+  results: {}

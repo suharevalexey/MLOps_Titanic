@@ -81,3 +81,42 @@ stages:
       md5: 8099d06628e5ce093714180617433cc6.dir
       size: 180370
       nfiles: 2
+  export:
+    cmd: python -m titanic.export
+    deps:
+    - path: artifacts/training
+      hash: md5
+      md5: 3977fc1f4eb26aa6e0fba38b0d89f190.dir
+      size: 7230
+      nfiles: 4
+    - path: data/raw
+      hash: md5
+      md5: 87bb5025b342dce499fe38b06aba7132.dir
+      size: 88512
+      nfiles: 2
+    - path: src/titanic/data.py
+      hash: md5
+      md5: a69d2f30ab9665b63434063ffec3eedb
+      size: 3855
+    - path: src/titanic/export.py
+      hash: md5
+      md5: 66043b7a5ca298d4aaa7dd9b5b9ac484
+      size: 3256
+    - path: src/titanic/features.py
+      hash: md5
+      md5: 5c558b4ceeece34c1a113ea8a2417679
+      size: 2244
+    - path: src/titanic/train.py
+      hash: md5
+      md5: 21abdd692ed752a535a1e89829ea5821
+      size: 5307
+    outs:
+    - path: artifacts/release
+      hash: md5
+      md5: dcbcef61fab1591c23363060187e9701.dir
+      size: 2918
+      nfiles: 2
+    - path: submission.csv
+      hash: md5
+      md5: 3e93e4bc0e7cc21222fbbe53d7776797
+      size: 2839

@@ -1,0 +1,13 @@
+FROM python:3.13-slim
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+RUN pip install --no-cache-dir uv==0.13.1
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
+COPY src/ ./src/
+COPY params.yaml ./
+RUN uv sync --locked --no-dev && useradd --create-home --uid 10001 worker \
+    && mkdir /app/artifacts && chown worker:worker /app/artifacts
+ENV PATH="/app/.venv/bin:$PATH"
+USER worker
+CMD ["python", "-m", "titanic.container"]
